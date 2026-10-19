@@ -55,7 +55,7 @@ export default function ContactPage() {
                   TikTok
                 </a>
                 <a
-                  href="https://t.me/+w1GrKgiW2B4zMDY8"
+                  href="https://t.me/theshop_et"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-indigo-600 hover:underline"
