@@ -215,20 +215,13 @@ export default function ProductDetailPage() {
             <button
               onClick={handleAddToCart}
               type="button"
-              disabled={!product.inStock}
-              className={`w-full rounded-xl py-3.5 text-center text-sm font-semibold text-white shadow transition focus:outline-none ${
-                !product.inStock
-                  ? 'cursor-not-allowed bg-gray-400'
-                  : added
+              className={`w-full rounded-xl py-3.5 text-center text-sm font-semibold text-white shadow transition focus:outline-none cursor-pointer ${
+                added
                   ? 'bg-green-600 hover:bg-green-500'
-                  : 'cursor-pointer bg-indigo-600 hover:bg-indigo-500'
+                  : 'bg-indigo-600 hover:bg-indigo-500'
               }`}
             >
-              {!product.inStock
-                ? 'Out of Stock'
-                : added
-                ? '✓ Added to Cart!'
-                : 'Add to Cart'}
+              {added ? '✓ Added to Cart!' : 'Add to Cart'}
             </button>
           </div>
         </div>

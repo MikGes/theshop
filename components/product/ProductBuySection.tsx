@@ -50,11 +50,10 @@ export default function ProductBuySection({ product }: { product: Product }) {
 
       <button
         onClick={handleAddToCart}
-        disabled={!product.inStock}
         type="button"
-        className="w-full sm:w-auto rounded-lg bg-indigo-600 px-6 py-3.5 text-base font-medium text-white shadow-sm hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+        className="w-full sm:w-auto rounded-lg bg-indigo-600 px-6 py-3.5 text-base font-medium text-white shadow-sm hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 transition-colors"
       >
-        {product.inStock ? 'Add to Cart' : 'Out of Stock'}
+        Add to Cart
       </button>
     </div>
   );
