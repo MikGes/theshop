@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { ShieldCheck, Truck, Sparkles } from 'lucide-react';
-import { MOCK_PRODUCTS } from '@/lib/api';
+import { getCatalogProducts } from '@/lib/catalog';
 import ProductCard from '@/components/product/ProductCard'; // Import your updated card component
+
+export const dynamic = 'force-dynamic';
 
 const CATEGORIES = [
   {
@@ -25,7 +27,9 @@ const CATEGORIES = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const products = await getCatalogProducts();
+
   return (
     <main id="main-content" tabIndex={-1}>
       {/* Hero Section */}
@@ -104,7 +108,7 @@ export default function HomePage() {
           Featured Essentials
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-          {MOCK_PRODUCTS.map((product) => (
+          {products.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>

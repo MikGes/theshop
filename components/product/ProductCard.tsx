@@ -16,6 +16,8 @@ export default function ProductCard({ product }: ProductCardProps) {
   const [added, setAdded] = useState(false);
 
   const primaryImage = product?.images?.find((img) => img.isPrimary) || product?.images?.[0];
+  const imageUrl = primaryImage?.url || '/placeholder.jpg';
+  const isExternalImage = imageUrl.startsWith('http://') || imageUrl.startsWith('https://');
   const productCategory = product.categorySlug || 'pantry';
 
   const handleQuickAdd = (e: React.MouseEvent) => {
@@ -47,9 +49,10 @@ export default function ProductCard({ product }: ProductCardProps) {
         className="aspect-square relative w-full bg-gray-50 overflow-hidden block"
       >
         <Image
-          src={primaryImage?.url || '/placeholder.jpg'}
+          src={imageUrl}
           alt={primaryImage?.altText || product.name}
           fill
+          unoptimized={isExternalImage}
           className="object-cover object-center group-hover:scale-105 transition duration-300"
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
         />

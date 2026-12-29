@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { prisma } from '@/lib/prisma';
 
 type CheckoutItem = {
+  productId?: string;
+  productSlug?: string;
   name: string;
+  brand?: string;
+  imageUrl?: string;
   quantity: number;
   price: number;
   currency?: string;
@@ -17,40 +22,37 @@ function escapeHtml(str: string): string {
     .replace(/>/g, '&gt;');
 }
 
+async function generateUniqueOrderNumber(): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = crypto.randomInt(100000, 999999).toString();
+    const existing = await prisma.order.findUnique({
+      where: { orderNumber: candidate },
+      select: { id: true },
+    });
+    if (!existing) return candidate;
+  }
+  return `${Date.now()}`.slice(-6);
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
 
-    const {
-      source,
-      items,
-      currency,
-      customerInfo,
-    } = body;
+    const { source, items, currency, customerInfo } = body;
 
     if (!Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
-        {
-          error: 'No items were provided.',
-        },
-        {
-          status: 400,
-        }
+        { error: 'No items were provided.' },
+        { status: 400 }
       );
     }
 
-    // Generate a simple, unique 6-digit order number
-    const orderNumber = crypto.randomInt(100000, 999999).toString();
-
     const safeItems = items as CheckoutItem[];
 
-    /*
-     * Calculate each line total on the server.
-     * We do NOT blindly trust the browser's lineTotal.
-     */
+    // Calculate each line total on the server (never trust client lineTotal).
     const calculatedItems = safeItems.map((item) => {
-      const price = Number(item.price) || 0;
-      const quantity = Number(item.quantity) || 0;
+      const price = Math.max(0, Number(item.price) || 0);
+      const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
       const lineTotal = price * quantity;
 
       return {
@@ -61,13 +63,13 @@ export async function POST(req: Request) {
       };
     });
 
-    /*
-     * Calculate the total on the server.
-     */
     const calculatedTotal = calculatedItems.reduce(
       (sum, item) => sum + item.lineTotal,
       0
     );
+
+    const orderNumber = await generateUniqueOrderNumber();
+    const orderCode = `TS-${orderNumber}`;
 
     const itemsListHtml = calculatedItems
       .map(
@@ -89,7 +91,7 @@ export async function POST(req: Request) {
       process.env.TELEGRAM_CHAT_ID;
 
     const deliverySite = customerInfo?.freeDeliveryLocation
-      ? customerInfo.freeDeliveryLocation
+      ? String(customerInfo.freeDeliveryLocation)
       : 'Not Selected / Custom Address';
 
     const orderHtmlMessage =
@@ -122,9 +124,7 @@ export async function POST(req: Request) {
           `https://api.telegram.org/bot${botToken}/sendMessage`,
           {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               chat_id: adminChatId,
               text: orderHtmlMessage,
@@ -149,10 +149,67 @@ export async function POST(req: Request) {
       );
     }
 
+    // Persist order to PostgreSQL for the Admin Dashboard.
+    try {
+      await prisma.order.create({
+        data: {
+          orderNumber,
+          orderCode,
+          source: String(source || 'Website'),
+          customerName: String(customerInfo?.name || 'Guest Customer'),
+          customerPhone: String(customerInfo?.phone || 'N/A'),
+          freeDeliveryLocation:
+            customerInfo?.freeDeliveryLocation &&
+            customerInfo.freeDeliveryLocation !== 'None / Custom Address'
+              ? String(customerInfo.freeDeliveryLocation)
+              : null,
+          deliveryAddress: String(customerInfo?.address || 'N/A'),
+          customerNotes: customerInfo?.notes ? String(customerInfo.notes) : null,
+          telegramUser:
+            customerInfo?.telegramUser && customerInfo.telegramUser !== 'N/A'
+              ? String(customerInfo.telegramUser)
+              : null,
+          currency: currency || 'BIRR',
+          subtotal: calculatedTotal,
+          discountAmount: 0,
+          deliveryFee: 0,
+          totalAmount: calculatedTotal,
+          status: 'PENDING',
+          paymentStatus: 'PENDING_VERIFICATION',
+          stockDeducted: false,
+          telegramSent,
+          items: {
+            create: calculatedItems.map((item) => ({
+              productId: item.productId || null,
+              productSlug: item.productSlug || null,
+              productName: item.name,
+              brand: item.brand || null,
+              imageUrl: item.imageUrl || null,
+              unitPrice: item.price,
+              quantity: item.quantity,
+              lineTotal: item.lineTotal,
+            })),
+          },
+          activityLogs: {
+            create: {
+              action: 'ORDER_CREATED',
+              details: `Order received via ${source || 'Website'} (${calculatedItems.length} line item(s)). Telegram notification: ${telegramSent ? 'sent' : 'not sent'}.`,
+            },
+          },
+        },
+      });
+    } catch (dbErr) {
+      console.error('[Checkout] Failed to save order to database:', dbErr);
+      return NextResponse.json(
+        { error: 'Order could not be saved. Please try again.' },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json({
       success: true,
       orderNumber,
-      orderId: `TS-${orderNumber}`,
+      orderId: orderCode,
       telegramSent,
       message: 'Order submitted successfully',
       totalAmount: calculatedTotal,
@@ -162,12 +219,8 @@ export async function POST(req: Request) {
     console.error('Checkout error:', error);
 
     return NextResponse.json(
-      {
-        error: 'Internal Server Error',
-      },
-      {
-        status: 500,
-      }
+      { error: 'Internal Server Error' },
+      { status: 500 }
     );
   }
 }

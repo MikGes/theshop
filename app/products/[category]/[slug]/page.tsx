@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
 import { useCart } from '@/app/context/CartContext';
-import { getProductBySlug } from '@/lib/api';
 import { Product, ProductImage } from '@/types/ecommerce';
 
 const formatBirr = (amount: number) =>
@@ -32,12 +31,20 @@ export default function ProductDetailPage() {
     if (slug) {
       setLoading(true);
 
-      getProductBySlug(slug).then((data) => {
-        if (isMounted) {
-          setProduct(data);
-          setLoading(false);
-        }
-      });
+      fetch(`/api/products/${encodeURIComponent(slug)}`)
+        .then(async (res) => (res.ok ? (await res.json()).product : null))
+        .then((data: Product | null) => {
+          if (isMounted) {
+            setProduct(data);
+            setLoading(false);
+          }
+        })
+        .catch(() => {
+          if (isMounted) {
+            setProduct(null);
+            setLoading(false);
+          }
+        });
     }
 
     return () => {
@@ -135,15 +142,10 @@ export default function ProductDetailPage() {
         {/* PRODUCT IMAGE */}
         <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
           <Image
-            src={
-              primaryImage?.url ||
-              '/placeholder.jpg'
-            }
-            alt={
-              primaryImage?.altText ||
-              product.name
-            }
+            src={primaryImage?.url || '/placeholder.jpg'}
+            alt={primaryImage?.altText || product.name}
             fill
+            unoptimized={Boolean(primaryImage?.url?.startsWith('http'))}
             className="object-contain object-center"
             priority
           />

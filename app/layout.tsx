@@ -1,10 +1,8 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
-import { Suspense } from 'react';
 import './globals.css';
 import { CartProvider } from '@/app/context/CartContext';
-import Header from '@/components/layout/Header';
-import Footer from '@/components/layout/Footer';
+import SiteShell from '@/components/layout/SiteShell';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -22,15 +20,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={inter.className}>
         <CartProvider>
-          <div className="flex min-h-screen flex-col bg-gray-50 text-gray-900">
-            <Suspense fallback={null}>
-              <Header />
-            </Suspense>
-
-            <div className="flex-1">{children}</div>
-
-            <Footer />
-          </div>
+          <SiteShell>{children}</SiteShell>
         </CartProvider>
       </body>
     </html>

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { notFound } from 'next/navigation';
-import { MOCK_PRODUCTS } from '@/lib/api';
+import { getCatalogProducts } from '@/lib/catalog';
+
+export const dynamic = 'force-dynamic';
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -10,7 +11,8 @@ type Props = {
 export default async function CategoryDetailPage({ params }: Props) {
   const { slug } = await params;
 
-  const categoryProducts = MOCK_PRODUCTS.filter(
+  const allProducts = await getCatalogProducts();
+  const categoryProducts = allProducts.filter(
     (p) => p.categorySlug === slug
   );
 
@@ -50,9 +52,10 @@ export default async function CategoryDetailPage({ params }: Props) {
               <div>
                 <div className="aspect-square relative w-full overflow-hidden rounded-lg bg-gray-50 mb-4">
                   <Image
-                    src={product.images[0].url}
-                    alt={product.images[0].altText}
+                    src={product.images[0]?.url || '/placeholder.jpg'}
+                    alt={product.images[0]?.altText || product.name}
                     fill
+                    unoptimized={Boolean(product.images[0]?.url?.startsWith('http'))}
                     className="object-cover"
                   />
                 </div>

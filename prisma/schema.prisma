@@ -1,0 +1,216 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum ProductSource {
+  API_CATALOG
+  DATABASE
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  PACKED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING_VERIFICATION
+  PAID
+  PARTIALLY_PAID
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  TELEBIRR
+  CBE
+  CASH_ON_DELIVERY
+  OTHER
+}
+
+enum StockMovementType {
+  INITIAL_SEED
+  MANUAL_INCREMENT
+  MANUAL_DECREMENT
+  MANUAL_SET
+  SALE
+  CANCEL_RESTORE
+  RETURN
+}
+
+model AdminUser {
+  id           String             @id @default(cuid())
+  username     String             @unique
+  passwordHash String
+  displayName  String             @default("System Administrator")
+  role         String             @default("ADMIN")
+  lastLoginAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  sessions     AdminSession[]
+  stockLogs    StockMovement[]
+  orderLogs    OrderActivityLog[]
+}
+
+model AdminSession {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  adminUserId String
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([adminUserId])
+  @@index([expiresAt])
+}
+
+/// Products added/managed directly in the database.
+/// Field names mirror types/ecommerce.ts so DB products can be concatenated
+/// with MOCK_PRODUCTS from lib/api.ts seamlessly.
+model Product {
+  id              String        @id @default(cuid())
+  slug            String        @unique
+  gtin            String?
+  name            String
+  brand           String
+  categorySlug    String
+  subCategorySlug String
+  description     String
+  price           Decimal       @db.Decimal(12, 2)
+  currency        String        @default("BIRR")
+  images          Json
+  inStock         Boolean       @default(true)
+  stockQuantity   Int           @default(0)
+  ratingAverage   Float         @default(0)
+  reviewCount     Int           @default(0)
+  specifications  Json
+  source          ProductSource @default(DATABASE)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([categorySlug])
+  @@index([subCategorySlug])
+  @@index([source])
+}
+
+/// Unified stock & sales ledger for BOTH lib/api.ts catalog items and DB products.
+model InventoryItem {
+  id                String          @id @default(cuid())
+  productId         String          @unique
+  productSlug       String          @unique
+  productName       String
+  brand             String
+  categorySlug      String
+  subCategorySlug   String?
+  price             Decimal         @db.Decimal(12, 2)
+  currency          String          @default("BIRR")
+  imageUrl          String?
+  source            ProductSource   @default(API_CATALOG)
+  stockQuantity     Int             @default(0)
+  lowStockThreshold Int             @default(5)
+  inStock           Boolean         @default(true)
+  soldCount         Int             @default(0)
+  updatedAt         DateTime        @updatedAt
+  createdAt         DateTime        @default(now())
+  movements         StockMovement[]
+
+  @@index([source])
+  @@index([categorySlug])
+  @@index([stockQuantity])
+}
+
+model StockMovement {
+  id              String            @id @default(cuid())
+  inventoryItemId String
+  inventoryItem   InventoryItem     @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  delta           Int
+  previousStock   Int
+  newStock        Int
+  type            StockMovementType
+  reason          String?
+  orderId         String?
+  order           Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  adminUserId     String?
+  adminUser       AdminUser?        @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now())
+
+  @@index([inventoryItemId, createdAt])
+  @@index([orderId])
+}
+
+model Order {
+  id                   String             @id @default(cuid())
+  orderNumber          String             @unique
+  orderCode            String             @unique
+  source               String             @default("Website")
+  customerName         String
+  customerPhone        String
+  freeDeliveryLocation String?
+  deliveryAddress      String
+  customerNotes        String?
+  telegramUser         String?
+  currency             String             @default("BIRR")
+  subtotal             Decimal            @db.Decimal(12, 2)
+  discountAmount       Decimal            @default(0) @db.Decimal(12, 2)
+  deliveryFee          Decimal            @default(0) @db.Decimal(12, 2)
+  totalAmount          Decimal            @db.Decimal(12, 2)
+  status               OrderStatus        @default(PENDING)
+  paymentStatus        PaymentStatus      @default(PENDING_VERIFICATION)
+  paymentMethod        PaymentMethod?
+  paymentReference     String?
+  paidAt               DateTime?
+  stockDeducted        Boolean            @default(false)
+  adminNotes           String?
+  telegramSent         Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  items                OrderItem[]
+  activityLogs         OrderActivityLog[]
+  stockMovements       StockMovement[]
+
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String?
+  productSlug String?
+  productName String
+  brand       String?
+  imageUrl    String?
+  unitPrice   Decimal @db.Decimal(12, 2)
+  quantity    Int
+  lineTotal   Decimal @db.Decimal(12, 2)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model OrderActivityLog {
+  id          String     @id @default(cuid())
+  orderId     String
+  order       Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  adminUserId String?
+  adminUser   AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+  action      String
+  details     String
+  createdAt   DateTime   @default(now())
+
+  @@index([orderId, createdAt])
+}

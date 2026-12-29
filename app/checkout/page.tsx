@@ -139,7 +139,14 @@ export default function CheckoutPage() {
 
     // Format items
     const formattedItems = cart.map((item) => ({
+      productId: item.product.id,
+      productSlug: item.product.slug,
       name: item.product.name,
+      brand: item.product.brand,
+      imageUrl:
+        item.product.images.find((img) => img.isPrimary)?.url ||
+        item.product.images[0]?.url ||
+        undefined,
       quantity: item.quantity,
       price: item.product.price,
       currency: 'ETB',
